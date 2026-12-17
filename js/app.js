@@ -1,20 +1,31 @@
-import { PREAMBLES, SATELLITE_IDS } from './bitstream.js?v=20261217-2';
-import { encodeDcr } from './dcr-encoder.js?v=20261217-2';
-import { encodeDcx } from './dcx-encoder.js?v=20261217-2';
+import { PREAMBLES, SATELLITE_IDS } from './bitstream.js?v=20261217-3';
+import { encodeDcr } from './dcr-encoder.js?v=20261217-3';
+import { encodeDcx } from './dcx-encoder.js?v=20261217-3';
 import {
   PRESETS,
   createDefaultDcrState,
   createDefaultDcxState,
-  getCurrentUtcParts,
-  getCurrentWeekMinuteUtc,
-} from './presets.js?v=20261217-2';
+  getCurrentTimeParts,
+  getCurrentWeekMinute,
+} from './presets.js?v=20261217-3';
 
 const appState = {
   protocol: 'dcr', // 'dcr' | 'dcx'
-  dcr: createDefaultDcrState(),
-  dcx: createDefaultDcxState(),
+  useJst: true,
+  dcr: createDefaultDcrState(true),
+  dcx: createDefaultDcxState(true),
   tables: { dcr: null, dcx: null },
 };
+
+function tzLabel() {
+  return appState.useJst ? 'JST' : 'UTC';
+}
+
+const OPTION_MAX_LEN = 42;
+
+function formatOptionLabel(fullText) {
+  return fullText.length > OPTION_MAX_LEN ? `${fullText.slice(0, OPTION_MAX_LEN)}…` : fullText;
+}
 
 // --- Small DOM helpers (safe, no innerHTML for data) ---
 function el(tag, attrs = {}, children = []) {
@@ -42,19 +53,37 @@ function makeField(labelText, inputEl, { full = false, hint = '' } = {}) {
 
 function makeSelect(options, currentValue, onChange, { includeNone = false, noneLabel = 'なし (0)' } = {}) {
   const sel = el('select');
+  const fullMap = new Map();
+  let hasLong = false;
+
   if (includeNone) {
-    sel.appendChild(el('option', { value: '0', text: noneLabel }));
+    fullMap.set('0', noneLabel);
+    sel.appendChild(el('option', { value: '0', text: noneLabel, title: noneLabel }));
   }
   for (const [code, text] of options) {
-    const opt = el('option', { value: String(code), text: `${code}: ${text}` });
-    if (String(code) === String(currentValue)) opt.selected = true;
+    const codeStr = String(code);
+    const fullText = `${codeStr}: ${text}`;
+    fullMap.set(codeStr, fullText);
+    if (fullText.length > OPTION_MAX_LEN) hasLong = true;
+    const opt = el('option', { value: codeStr, text: formatOptionLabel(fullText), title: fullText });
+    if (codeStr === String(currentValue)) opt.selected = true;
     sel.appendChild(opt);
   }
+
+  const preview = hasLong
+    ? el('div', { className: 'select-full-preview', text: fullMap.get(String(currentValue)) || '' })
+    : null;
+
   sel.addEventListener('change', (e) => {
+    if (preview) {
+      preview.textContent = fullMap.get(e.target.value) || '';
+    }
     onChange(e.target.value);
     updateOutput();
   });
-  return sel;
+
+  if (!preview) return sel;
+  return el('div', { className: 'search-select-wrap' }, [sel, preview]);
 }
 
 /**
@@ -64,6 +93,14 @@ function makeSearchableSelect(options, currentValue, onChange, { placeholder = '
   const wrap = el('div', { className: 'search-select-wrap' });
   const search = el('input', { type: 'search', className: 'search-filter', placeholder });
   const sel = el('select');
+  const hasLong = options.some(([c, t]) => `${c}: ${t}`.length > OPTION_MAX_LEN);
+  const preview = hasLong ? el('div', { className: 'select-full-preview' }) : null;
+
+  function updatePreview(val) {
+    if (!preview) return;
+    const found = options.find(([c]) => String(c) === String(val));
+    preview.textContent = found ? `${found[0]}: ${found[1]}` : '';
+  }
 
   function populate(filterText) {
     const q = filterText.trim().toLowerCase();
@@ -75,7 +112,8 @@ function makeSearchableSelect(options, currentValue, onChange, { placeholder = '
     for (const [code, text] of options) {
       const codeStr = String(code);
       if (!q || codeStr.includes(q) || text.toLowerCase().includes(q)) {
-        const opt = el('option', { value: codeStr, text: `${codeStr}: ${text}` });
+        const fullText = `${codeStr}: ${text}`;
+        const opt = el('option', { value: codeStr, text: formatOptionLabel(fullText), title: fullText });
         if (codeStr === curStr) {
           opt.selected = true;
           hasCurrent = true;
@@ -88,23 +126,27 @@ function makeSearchableSelect(options, currentValue, onChange, { placeholder = '
     if (!hasCurrent) {
       const found = options.find(([c]) => String(c) === curStr);
       if (found) {
-        const opt = el('option', { value: String(found[0]), text: `${found[0]}: ${found[1]}` });
+        const fullText = `${found[0]}: ${found[1]}`;
+        const opt = el('option', { value: String(found[0]), text: formatOptionLabel(fullText), title: fullText });
         opt.selected = true;
         sel.insertBefore(opt, sel.firstChild);
       }
     }
+    updatePreview(curStr);
   }
 
   populate('');
   search.addEventListener('input', () => populate(search.value));
   sel.addEventListener('change', (e) => {
     currentValue = e.target.value;
+    updatePreview(currentValue);
     onChange(e.target.value);
     updateOutput();
   });
 
   wrap.appendChild(search);
   wrap.appendChild(sel);
+  if (preview) wrap.appendChild(preview);
   return wrap;
 }
 
@@ -128,7 +170,7 @@ function makeNumberInput(value, { min, max, step = 1 }, onChange) {
 
 function makeDhmInputs(dhmObj, labelPrefix) {
   return el('div', { className: 'field full' }, [
-    el('label', { text: `${labelPrefix} (UTC 日・時・分)` }),
+    el('label', { text: `${labelPrefix} (${tzLabel()} 日・時・分)` }),
     el('div', { className: 'form-grid-3' }, [
       makeField('日 (1-31)', makeNumberInput(dhmObj.day, { min: 0, max: 31 }, (v) => { dhmObj.day = v; })),
       makeField('時 (0-23)', makeNumberInput(dhmObj.hour, { min: 0, max: 31 }, (v) => { dhmObj.hour = v; })),
@@ -176,9 +218,9 @@ function renderDcrForm(root) {
   const nowBtn = el('button', {
     type: 'button',
     className: 'btn-small',
-    text: '現在UTC時刻をセット',
+    text: `現在${tzLabel()}時刻をセット`,
     onClick: () => {
-      const now = getCurrentUtcParts();
+      const now = getCurrentTimeParts(appState.useJst);
       s.reportTime = { ...now };
       renderForm();
       updateOutput();
@@ -215,7 +257,7 @@ function renderDcrForm(root) {
         makeSelect(t.information_type, s.it, (v) => { s.it = Number(v); })
       ),
       el('div', { className: 'field full' }, [
-        el('label', { text: '発表時刻 (At / UTC)' }),
+        el('label', { text: `発表時刻 (At / ${tzLabel()})` }),
         el('div', { className: 'form-grid-4' }, [
           makeField('月 (1-12)', makeNumberInput(s.reportTime.month, { min: 1, max: 12 }, (v) => { s.reportTime.month = v; })),
           makeField('日 (1-31)', makeNumberInput(s.reportTime.day, { min: 1, max: 31 }, (v) => { s.reportTime.day = v; })),
@@ -318,7 +360,7 @@ function renderDcrForm(root) {
         makeField('津波予報区 (Pl)', makeSearchableSelect(t.tsunami_forecast_region, entry.region, (v) => { entry.region = Number(v); }), { full: true }),
         makeField('予想津波高さ (Th)', makeSelect(t.tsunami_height, entry.height, (v) => { entry.height = Number(v); })),
         makeField('到達日区分', makeSelect([[0, '当日'], [1, '翌日']], entry.dayOffset, (v) => { entry.dayOffset = Number(v); })),
-        makeField('到達予想 時 (0-23 / 31=到達済等)', makeNumberInput(entry.hour, { min: 0, max: 31 }, (v) => { entry.hour = v; })),
+        makeField(`到達予想 時 (${tzLabel()} 0-23 / 31=到達済等)`, makeNumberInput(entry.hour, { min: 0, max: 31 }, (v) => { entry.hour = v; })),
         makeField('到達予想 分 (0-59 / 63=不明等)', makeNumberInput(entry.minute, { min: 0, max: 63 }, (v) => { entry.minute = v; })),
       ]),
     }));
@@ -334,7 +376,7 @@ function renderDcrForm(root) {
         makeField('Coastal Region (Pl)', makeSearchableSelect(t.coastal_region, entry.region, (v) => { entry.region = Number(v); }), { full: true }),
         makeField('Wave Height Code (Th / 0.1m単位, 508=Huge)', makeNumberInput(entry.height, { min: 0, max: 511 }, (v) => { entry.height = v; })),
         makeField('Day Offset', makeSelect([[0, 'Same day'], [1, 'Next day']], entry.dayOffset, (v) => { entry.dayOffset = Number(v); })),
-        makeField('Hour (UTC)', makeNumberInput(entry.hour, { min: 0, max: 31 }, (v) => { entry.hour = v; })),
+        makeField(`Hour (${tzLabel()})`, makeNumberInput(entry.hour, { min: 0, max: 31 }, (v) => { entry.hour = v; })),
         makeField('Minute (UTC)', makeNumberInput(entry.minute, { min: 0, max: 63 }, (v) => { entry.minute = v; })),
       ]),
     }));
@@ -534,9 +576,9 @@ function renderDcxForm(root) {
   const nowWeekBtn = el('button', {
     type: 'button',
     className: 'btn-small',
-    text: '現在の週内経過分 (UTC) をセット',
+    text: `現在の週内経過分 (${tzLabel()}) をセット`,
     onClick: () => {
-      s.a7 = getCurrentWeekMinuteUtc();
+      s.a7 = getCurrentWeekMinute(appState.useJst);
       renderForm();
       updateOutput();
     },
@@ -567,7 +609,7 @@ function renderDcxForm(root) {
   camfGrid.appendChild(makeField('深刻度 (A5)', makeSelect(t.a5, s.a5, (v) => { s.a5 = Number(v); })));
   camfGrid.appendChild(makeField('継続時間 (A8)', makeSelect(t.a8, s.a8, (v) => { s.a8 = Number(v); })));
   camfGrid.appendChild(makeField('発生週 (A6)', makeSelect(t.a6, s.a6, (v) => { s.a6 = Number(v); })));
-  camfGrid.appendChild(makeField('発生時刻 週内経過分 (A7 / 0=未使用, 1-10080)', makeNumberInput(s.a7, { min: 0, max: 10080 }, (v) => { s.a7 = v; })));
+  camfGrid.appendChild(makeField(`発生時刻 週内経過分 (A7 / ${tzLabel()} 0=未使用, 1-10080)`, makeNumberInput(s.a7, { min: 0, max: 10080 }, (v) => { s.a7 = v; })));
   camfGrid.appendChild(makeField('ライブラリ種別 (A9)', makeSelect(t.a9, s.a9, (v) => {
     s.a9 = Number(v);
     renderForm();
@@ -803,10 +845,11 @@ function renderBitMap(fields) {
 function updateOutput() {
   if (!appState.tables.dcr || !appState.tables.dcx) return;
 
+  const opts = { useJst: appState.useJst };
   const result =
     appState.protocol === 'dcr'
-      ? encodeDcr(appState.dcr, appState.tables.dcr)
-      : encodeDcx(appState.dcx, appState.tables.dcx);
+      ? encodeDcr(appState.dcr, appState.tables.dcr, opts)
+      : encodeDcx(appState.dcx, appState.tables.dcx, opts);
 
   document.getElementById('out-nmea').value = result.nmea;
   document.getElementById('out-hex63').value = result.hex63;
@@ -839,10 +882,10 @@ function initPresets() {
       text: preset.label,
       onClick: () => {
         if (preset.protocol === 'dcr') {
-          appState.dcr = preset.apply();
+          appState.dcr = preset.apply(appState.useJst);
           setProtocol('dcr');
         } else {
-          appState.dcx = preset.apply();
+          appState.dcx = preset.apply(appState.useJst);
           setProtocol('dcx');
         }
       },
@@ -873,10 +916,73 @@ function initCopyButtons() {
   });
 }
 
+function shiftDhmFields(dhm, baseMonth, deltaHours) {
+  if (!dhm || dhm.day < 1 || dhm.day > 31 || dhm.hour > 23 || dhm.minute > 59) return;
+  const year = new Date().getUTCFullYear();
+  const d = new Date(Date.UTC(year, baseMonth - 1, dhm.day, dhm.hour, dhm.minute) + deltaHours * 3600 * 1000);
+  dhm.day = d.getUTCDate();
+  dhm.hour = d.getUTCHours();
+  dhm.minute = d.getUTCMinutes();
+}
+
+function shiftArrivalEntries(entries, deltaHours) {
+  for (const e of entries || []) {
+    if (e.hour > 23 || e.minute > 59) continue;
+    const total = (e.dayOffset ? 1440 : 0) + e.hour * 60 + e.minute + deltaHours * 60;
+    if (total < 0) {
+      e.dayOffset = 0;
+      e.hour = Math.floor((total + 1440) / 60);
+    } else {
+      e.dayOffset = total >= 1440 ? 1 : 0;
+      e.hour = Math.floor((total % 1440) / 60);
+    }
+  }
+}
+
+function shiftAllStateTimes(toJst) {
+  const deltaHours = toJst ? 9 : -9;
+  const dcr = appState.dcr;
+  const rt = dcr.reportTime;
+  const baseMonth = rt.month;
+  const year = new Date().getUTCFullYear();
+  const shiftedRt = new Date(Date.UTC(year, rt.month - 1, rt.day, rt.hour, rt.minute) + deltaHours * 3600 * 1000);
+  rt.month = shiftedRt.getUTCMonth() + 1;
+  rt.day = shiftedRt.getUTCDate();
+  rt.hour = shiftedRt.getUTCHours();
+  rt.minute = shiftedRt.getUTCMinutes();
+
+  shiftDhmFields(dcr.eew.occurrenceTime, baseMonth, deltaHours);
+  shiftDhmFields(dcr.hypocenter.occurrenceTime, baseMonth, deltaHours);
+  shiftDhmFields(dcr.seismicIntensity.occurrenceTime, baseMonth, deltaHours);
+  shiftDhmFields(dcr.volcano.activityTime, baseMonth, deltaHours);
+  shiftDhmFields(dcr.ashFall.activityTime, baseMonth, deltaHours);
+  shiftDhmFields(dcr.typhoon.referenceTime, baseMonth, deltaHours);
+  shiftArrivalEntries(dcr.tsunami.entries, deltaHours);
+  shiftArrivalEntries(dcr.nwPacificTsunami.entries, deltaHours);
+
+  const a7 = appState.dcx.a7;
+  if (a7 >= 1 && a7 <= 10080) {
+    appState.dcx.a7 = ((a7 - 1 + deltaHours * 60 + 10080) % 10080) + 1;
+  }
+}
+
 async function init() {
   document.querySelectorAll('.tab-btn').forEach((btn) => {
     btn.addEventListener('click', () => setProtocol(btn.dataset.protocol));
   });
+  const jstCheckbox = document.getElementById('chk-use-jst');
+  if (jstCheckbox) {
+    appState.useJst = jstCheckbox.checked;
+    jstCheckbox.addEventListener('change', () => {
+      const nextJst = jstCheckbox.checked;
+      if (nextJst !== appState.useJst) {
+        shiftAllStateTimes(nextJst);
+        appState.useJst = nextJst;
+        renderForm();
+        updateOutput();
+      }
+    });
+  }
   initPresets();
   initCopyButtons();
 

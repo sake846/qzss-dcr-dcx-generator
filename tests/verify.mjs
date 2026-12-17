@@ -47,4 +47,30 @@ for (const tc of dcxCases) {
   generated.push({ label: tc.name, nmea: res.nmea });
 }
 
+// Verify JST -> UTC conversion consistency (DCR and DCX)
+{
+  const sUtc = createDefaultDcrState(false);
+  sUtc.reportTime = { month: 5, day: 1, hour: 0, minute: 30 };
+  sUtc.eew.occurrenceTime = { day: 1, hour: 0, minute: 29 };
+
+  const sJst = createDefaultDcrState(false);
+  sJst.reportTime = { month: 5, day: 1, hour: 9, minute: 30 };
+  sJst.eew.occurrenceTime = { day: 1, hour: 9, minute: 29 };
+
+  const resUtc = encodeDcr(sUtc, dcrTables, { useJst: false });
+  const resJst = encodeDcr(sJst, dcrTables, { useJst: true });
+  assert.equal(resJst.nmea, resUtc.nmea, 'DCR 09:30 JST must encode identically to 00:30 UTC');
+}
+
+{
+  const dcxUtc = createDefaultDcxState(false);
+  dcxUtc.a7 = 1; // Monday 00:00 UTC
+  const dcxJst = createDefaultDcxState(false);
+  dcxJst.a7 = 541; // Monday 09:00 JST
+
+  const resUtc = encodeDcx(dcxUtc, dcxTables, { useJst: false });
+  const resJst = encodeDcx(dcxJst, dcxTables, { useJst: true });
+  assert.equal(resJst.nmea, resUtc.nmea, 'DCX Monday 09:00 JST must encode identically to Monday 00:00 UTC');
+}
+
 console.log(JSON.stringify(generated, null, 2));

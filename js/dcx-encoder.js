@@ -66,9 +66,11 @@ export function encodeEx7Azimuth(deg) {
  * Encode a DCX (MT=44) configuration into a complete 250-bit L1S frame.
  * @param {object} state - DCX form state
  * @param {object} tables - Loaded data/dcx-tables.json
+ * @param {object} [options] - Optional settings ({ useJst })
  */
-export function encodeDcx(state, tables) {
+export function encodeDcx(state, tables, options = {}) {
   const frame = new L1sFrameBuilder();
+  const useJst = Boolean(options.useJst);
 
   const preamble = Number(state.preamble ?? 0x53);
   const mode = state.mode || 'j_alert'; // 'j_alert' | 'l_alert' | 'local_gov' | 'outside_japan' | 'null_msg'
@@ -137,7 +139,10 @@ export function encodeDcx(state, tables) {
   const a4 = Number(state.a4 ?? 36);
   const a5 = Number(state.a5 ?? 2);
   const a6 = Number(state.a6 ?? 0);
-  const a7 = Math.max(0, Math.min(10080, Number(state.a7 ?? 0)));
+  const rawA7 = Math.max(0, Math.min(10080, Number(state.a7 ?? 0)));
+  const a7 = (useJst && rawA7 >= 1 && rawA7 <= 10080)
+    ? ((rawA7 - 1 - 540 + 10080) % 10080) + 1
+    : rawA7;
   const a8 = Number(state.a8 ?? 1);
   const a9 = Number(state.a9 ?? (a2 === 111 ? 1 : 0));
   const a10 = Math.max(0, Math.min(7, Number(state.a10 ?? 0)));

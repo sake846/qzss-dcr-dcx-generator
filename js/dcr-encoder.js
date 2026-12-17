@@ -10,10 +10,59 @@ function lookupLabel(pairs, code, fallback = '') {
   return found ? found[1] : (fallback || `Code ${code}`);
 }
 
-function writeDayHourMin(frame, offset, dhm, namePrefix, labelPrefix) {
+function convertReportTimeToUtc(rt, useJst) {
+  const mo = Math.max(1, Math.min(12, Number(rt?.month ?? 1)));
+  const d = Math.max(1, Math.min(31, Number(rt?.day ?? 1)));
+  const h = Math.max(0, Math.min(23, Number(rt?.hour ?? 0)));
+  const m = Math.max(0, Math.min(59, Number(rt?.minute ?? 0)));
+  if (!useJst) return { month: mo, day: d, hour: h, minute: m };
+
+  const year = new Date().getUTCFullYear();
+  const utc = new Date(Date.UTC(year, mo - 1, d, h, m) - 9 * 3600 * 1000);
+  return {
+    month: utc.getUTCMonth() + 1,
+    day: utc.getUTCDate(),
+    hour: utc.getUTCHours(),
+    minute: utc.getUTCMinutes(),
+  };
+}
+
+function convertDhmToUtc(dhm, baseMonth, useJst) {
   const day = Math.max(0, Math.min(31, Number(dhm?.day ?? 1)));
   const hour = Math.max(0, Math.min(31, Number(dhm?.hour ?? 0)));
   const minute = Math.max(0, Math.min(63, Number(dhm?.minute ?? 0)));
+  if (!useJst || day < 1 || day > 31 || hour > 23 || minute > 59) {
+    return { day, hour, minute };
+  }
+  const year = new Date().getUTCFullYear();
+  const utc = new Date(Date.UTC(year, baseMonth - 1, day, hour, minute) - 9 * 3600 * 1000);
+  return {
+    day: utc.getUTCDate(),
+    hour: utc.getUTCHours(),
+    minute: utc.getUTCMinutes(),
+  };
+}
+
+function convertArrivalToUtc(entry, useJst) {
+  let dayOffset = entry.dayOffset ? 1 : 0;
+  let hour = Math.max(0, Math.min(31, Number(entry.hour ?? 0)));
+  const minute = Math.max(0, Math.min(63, Number(entry.minute ?? 0)));
+  if (!useJst || hour > 23 || minute > 59) {
+    return { dayOffset, hour, minute };
+  }
+  const totalMin = dayOffset * 1440 + hour * 60 + minute - 540;
+  if (totalMin < 0) {
+    dayOffset = 0;
+    hour = Math.floor((totalMin + 1440) / 60);
+  } else {
+    dayOffset = totalMin >= 1440 ? 1 : 0;
+    hour = Math.floor((totalMin % 1440) / 60);
+  }
+  return { dayOffset, hour, minute };
+}
+
+function writeDayHourMin(frame, offset, dhm, namePrefix, labelPrefix, tzOpts = {}) {
+  const { day, hour, minute } = convertDhmToUtc(dhm, tzOpts.baseMonth ?? 1, tzOpts.useJst ?? false);
   const display = `${String(day).padStart(2, '0')}日 ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')} UTC`;
   frame.write(offset, 5, day, { name: `${namePrefix}_D`, label: `${labelPrefix} (日)`, group: 'payload', display: `${day}日` });
   frame.write(offset + 5, 5, hour, { name: `${namePrefix}_H`, label: `${labelPrefix} (時)`, group: 'payload', display: `${hour}時` });
@@ -66,18 +115,19 @@ function writeNotifications(frame, offset, notifications, tables) {
  * Encode a DCR (MT=43) configuration into a complete 250-bit L1S frame.
  * @param {object} state - DCR form state
  * @param {object} tables - Loaded data/dcr-tables.json
+ * @param {object} [options] - Optional settings ({ useJst })
  */
-export function encodeDcr(state, tables) {
+export function encodeDcr(state, tables, options = {}) {
   const frame = new L1sFrameBuilder();
+  const useJst = Boolean(options.useJst);
 
   const preamble = Number(state.preamble ?? 0x53);
   const rc = Number(state.rc ?? 7);
   const dc = Number(state.dc ?? 1);
   const it = Number(state.it ?? 0);
-  const atMo = Math.max(1, Math.min(12, Number(state.reportTime?.month ?? 1)));
-  const atD = Math.max(1, Math.min(31, Number(state.reportTime?.day ?? 1)));
-  const atH = Math.max(0, Math.min(23, Number(state.reportTime?.hour ?? 0)));
-  const atMi = Math.max(0, Math.min(59, Number(state.reportTime?.minute ?? 0)));
+  const inputMonth = Math.max(1, Math.min(12, Number(state.reportTime?.month ?? 1)));
+  const { month: atMo, day: atD, hour: atH, minute: atMi } = convertReportTimeToUtc(state.reportTime, useJst);
+  const tzOpts = { baseMonth: inputMonth, useJst };
 
   // Header
   frame.write(0, 8, preamble, {
@@ -124,7 +174,7 @@ export function encodeDcr(state, tables) {
     frame.write(47, 3, lgll, { name: 'LgLl', label: '長周期地震動階級(下限)', group: 'payload', display: lookupLabel(tables.long_period_lower, lgll) });
     frame.write(50, 3, lgul, { name: 'LgUl', label: '長周期地震動階級(上限)', group: 'payload', display: lookupLabel(tables.long_period_upper, lgul) });
     writeNotifications(frame, 53, eew.notifications, tables);
-    writeDayHourMin(frame, 80, eew.occurrenceTime, 'Ot', '地震発生時刻');
+    writeDayHourMin(frame, 80, eew.occurrenceTime, 'Ot', '地震発生時刻', tzOpts);
 
     const depth = Math.max(0, Math.min(511, Number(eew.depth ?? 10)));
     frame.write(96, 9, depth, { name: 'De', label: '震源の深さ', group: 'payload', display: depth === 511 ? '不明 (511)' : `${depth} km` });
@@ -158,7 +208,7 @@ export function encodeDcr(state, tables) {
     // Hypocenter
     const hypo = state.hypocenter || {};
     writeNotifications(frame, 53, hypo.notifications, tables);
-    writeDayHourMin(frame, 80, hypo.occurrenceTime, 'Ot', '地震発生時刻');
+    writeDayHourMin(frame, 80, hypo.occurrenceTime, 'Ot', '地震発生時刻', tzOpts);
     const depth = Math.max(0, Math.min(511, Number(hypo.depth ?? 10)));
     frame.write(96, 9, depth, { name: 'De', label: '震源の深さ', group: 'payload', display: depth === 511 ? '不明 (511)' : `${depth} km` });
     const mag = Math.max(0, Math.min(127, Math.round(Number(hypo.magnitude ?? 6.0) * 10)));
@@ -169,7 +219,7 @@ export function encodeDcr(state, tables) {
   } else if (dc === 3) {
     // Seismic Intensity
     const si = state.seismicIntensity || {};
-    writeDayHourMin(frame, 53, si.occurrenceTime, 'Ot', '地震発生時刻');
+    writeDayHourMin(frame, 53, si.occurrenceTime, 'Ot', '地震発生時刻', tzOpts);
     const entries = (si.entries || []).slice(0, 16);
     entries.forEach((entry, idx) => {
       const es = Number(entry.intensity || 0);
@@ -220,9 +270,7 @@ export function encodeDcr(state, tables) {
     const entries = (ts.entries || []).slice(0, 5);
     entries.forEach((entry, idx) => {
       const off = 84 + idx * 26;
-      const day = entry.dayOffset ? 1 : 0;
-      const hour = Math.max(0, Math.min(31, Number(entry.hour ?? 0)));
-      const minute = Math.max(0, Math.min(63, Number(entry.minute ?? 0)));
+      const { dayOffset: day, hour, minute } = convertArrivalToUtc(entry, useJst);
       const th = Number(entry.height ?? 5);
       const pl = Number(entry.region ?? 320);
       frame.write(off, 1, day, { name: `Ta${idx + 1}_D`, label: `到達予想時刻${idx + 1}(翌日フラグ)`, group: 'payload', display: day ? '翌日' : '当日' });
@@ -239,9 +287,7 @@ export function encodeDcr(state, tables) {
     const entries = (nwp.entries || []).slice(0, 5);
     entries.forEach((entry, idx) => {
       const off = 56 + idx * 28;
-      const day = entry.dayOffset ? 1 : 0;
-      const hour = Math.max(0, Math.min(31, Number(entry.hour ?? 0)));
-      const minute = Math.max(0, Math.min(63, Number(entry.minute ?? 0)));
+      const { dayOffset: day, hour, minute } = convertArrivalToUtc(entry, useJst);
       const th = Math.max(0, Math.min(511, Number(entry.height ?? 10)));
       const pl = Number(entry.region ?? 1);
       frame.write(off, 1, day, { name: `Ta${idx + 1}_D`, label: `Arrival Day ${idx + 1}`, group: 'payload', display: day ? '+1 day' : 'Same day' });
@@ -255,7 +301,7 @@ export function encodeDcr(state, tables) {
     const vol = state.volcano || {};
     const td = Number(vol.ambiguity ?? 0);
     frame.write(50, 3, td, { name: 'Td', label: '活動時刻の曖昧さ', group: 'payload', display: `${td}: ${lookupLabel(tables.ambiguity_of_activity_time, td)}` });
-    writeDayHourMin(frame, 53, vol.activityTime, 'Ot', '火山活動時刻');
+    writeDayHourMin(frame, 53, vol.activityTime, 'Ot', '火山活動時刻', tzOpts);
     const dw = Number(vol.warningCode ?? 11);
     frame.write(69, 7, dw, { name: 'Dw', label: '噴火警報コード', group: 'payload', display: `${dw}: ${lookupLabel(tables.volcanic_warning_code, dw)}` });
     const vo = Number(vol.volcano ?? 314);
@@ -273,7 +319,7 @@ export function encodeDcr(state, tables) {
   } else if (dc === 9) {
     // Ash Fall
     const af = state.ashFall || {};
-    writeDayHourMin(frame, 53, af.activityTime, 'Ot', '噴火時刻');
+    writeDayHourMin(frame, 53, af.activityTime, 'Ot', '噴火時刻', tzOpts);
     const dw1 = Number(af.warningType ?? 1);
     frame.write(69, 2, dw1, { name: 'Dw1', label: '降灰予報種別', group: 'payload', display: `${dw1}: ${lookupLabel(tables.ash_fall_warning_type, dw1)}` });
     const vo = Number(af.volcano ?? 506);
@@ -318,7 +364,7 @@ export function encodeDcr(state, tables) {
   } else if (dc === 12) {
     // Typhoon
     const ty = state.typhoon || {};
-    writeDayHourMin(frame, 53, ty.referenceTime, 'Rt', '基準時刻');
+    writeDayHourMin(frame, 53, ty.referenceTime, 'Rt', '基準時刻', tzOpts);
     const dt = Number(ty.referenceTimeType ?? 1);
     frame.write(69, 3, dt, { name: 'Dt', label: '基準時刻種別', group: 'payload', display: lookupLabel(tables.typhoon_reference_time_type, dt) });
     const du = Math.max(0, Math.min(127, Number(ty.elapsedTime ?? 0)));

@@ -3,25 +3,35 @@
  * All presets default to Training/Test classification (Rc=7 or A1=0).
  */
 
-export function getCurrentUtcParts() {
-  const now = new Date();
+export function getCurrentTimeParts(useJst = true) {
+  const ms = Date.now() + (useJst ? 9 * 3600 * 1000 : 0);
+  const d = new Date(ms);
   return {
-    month: now.getUTCMonth() + 1,
-    day: now.getUTCDate(),
-    hour: now.getUTCHours(),
-    minute: now.getUTCMinutes(),
+    month: d.getUTCMonth() + 1,
+    day: d.getUTCDate(),
+    hour: d.getUTCHours(),
+    minute: d.getUTCMinutes(),
   };
 }
 
-export function getCurrentWeekMinuteUtc() {
-  const now = new Date();
-  // Monday = 0 .. Sunday = 6
-  const mondayBasedDay = (now.getUTCDay() + 6) % 7;
-  return mondayBasedDay * 1440 + now.getUTCHours() * 60 + now.getUTCMinutes() + 1;
+export function getCurrentUtcParts() {
+  return getCurrentTimeParts(false);
 }
 
-export function createDefaultDcrState() {
-  const t = getCurrentUtcParts();
+export function getCurrentWeekMinute(useJst = true) {
+  const ms = Date.now() + (useJst ? 9 * 3600 * 1000 : 0);
+  const d = new Date(ms);
+  // Monday = 0 .. Sunday = 6
+  const mondayBasedDay = (d.getUTCDay() + 6) % 7;
+  return mondayBasedDay * 1440 + d.getUTCHours() * 60 + d.getUTCMinutes() + 1;
+}
+
+export function getCurrentWeekMinuteUtc() {
+  return getCurrentWeekMinute(false);
+}
+
+export function createDefaultDcrState(useJst = true) {
+  const t = getCurrentTimeParts(useJst);
   return {
     preamble: 0x53,
     satelliteId: 55,
@@ -121,7 +131,7 @@ export function createDefaultDcrState() {
   };
 }
 
-export function createDefaultDcxState() {
+export function createDefaultDcxState(useJst = true) {
   return {
     preamble: 0x53,
     satelliteId: 55,
@@ -134,7 +144,7 @@ export function createDefaultDcxState() {
     a4: 8, // CBRNE - Missile attack
     a5: 3, // Extreme
     a6: 0, // Current week
-    a7: getCurrentWeekMinuteUtc(),
+    a7: getCurrentWeekMinute(useJst),
     a8: 1, // < 6H
     a9: 1, // Country/region library
     a10: 0, // Version 0
@@ -172,14 +182,14 @@ export const PRESETS = [
     id: 'dcr-eew',
     protocol: 'dcr',
     label: 'DCR: 緊急地震速報 (訓練)',
-    apply: () => createDefaultDcrState(),
+    apply: (useJst = true) => createDefaultDcrState(useJst),
   },
   {
     id: 'dcr-tsunami',
     protocol: 'dcr',
     label: 'DCR: 津波警報 (訓練)',
-    apply: () => {
-      const s = createDefaultDcrState();
+    apply: (useJst = true) => {
+      const s = createDefaultDcrState(useJst);
       s.dc = 5;
       return s;
     },
@@ -188,8 +198,8 @@ export const PRESETS = [
     id: 'dcr-weather',
     protocol: 'dcr',
     label: 'DCR: 気象特別警報 (訓練)',
-    apply: () => {
-      const s = createDefaultDcrState();
+    apply: (useJst = true) => {
+      const s = createDefaultDcrState(useJst);
       s.dc = 10;
       return s;
     },
@@ -198,8 +208,8 @@ export const PRESETS = [
     id: 'dcr-typhoon',
     protocol: 'dcr',
     label: 'DCR: 台風情報 (訓練)',
-    apply: () => {
-      const s = createDefaultDcrState();
+    apply: (useJst = true) => {
+      const s = createDefaultDcrState(useJst);
       s.dc = 12;
       return s;
     },
@@ -208,14 +218,14 @@ export const PRESETS = [
     id: 'dcx-jalert',
     protocol: 'dcx',
     label: 'DCX: J-Alert 試験電文',
-    apply: () => createDefaultDcxState(),
+    apply: (useJst = true) => createDefaultDcxState(useJst),
   },
   {
     id: 'dcx-lalert',
     protocol: 'dcx',
     label: 'DCX: L-Alert 避難指示 (試験)',
-    apply: () => {
-      const s = createDefaultDcxState();
+    apply: (useJst = true) => {
+      const s = createDefaultDcxState(useJst);
       s.mode = 'l_alert';
       s.a3 = 1;
       s.a4 = 74; // MET - Rainfall
@@ -229,8 +239,8 @@ export const PRESETS = [
     id: 'dcx-localgov',
     protocol: 'dcx',
     label: 'DCX: 自治体情報 + 楕円 (試験)',
-    apply: () => {
-      const s = createDefaultDcxState();
+    apply: (useJst = true) => {
+      const s = createDefaultDcxState(useJst);
       s.mode = 'local_gov';
       s.a3 = 4;
       s.a4 = 68; // MET - Flood
@@ -244,8 +254,8 @@ export const PRESETS = [
     id: 'dcx-null',
     protocol: 'dcx',
     label: 'DCX: Null メッセージ',
-    apply: () => {
-      const s = createDefaultDcxState();
+    apply: (useJst = true) => {
+      const s = createDefaultDcxState(useJst);
       s.mode = 'null_msg';
       return s;
     },
