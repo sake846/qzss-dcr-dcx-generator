@@ -105,6 +105,13 @@ html, body {
   border-radius: 4px;
 }
 
+.header-links {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .btn-ghost {
   display: inline-flex;
   align-items: center;
