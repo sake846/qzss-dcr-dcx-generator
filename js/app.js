@@ -1,13 +1,13 @@
-import { PREAMBLES, SATELLITE_IDS } from './bitstream.js';
-import { encodeDcr } from './dcr-encoder.js';
-import { encodeDcx } from './dcx-encoder.js';
+import { PREAMBLES, SATELLITE_IDS } from './bitstream.js?v=20261217-2';
+import { encodeDcr } from './dcr-encoder.js?v=20261217-2';
+import { encodeDcx } from './dcx-encoder.js?v=20261217-2';
 import {
   PRESETS,
   createDefaultDcrState,
   createDefaultDcxState,
   getCurrentUtcParts,
   getCurrentWeekMinuteUtc,
-} from './presets.js';
+} from './presets.js?v=20261217-2';
 
 const appState = {
   protocol: 'dcr', // 'dcr' | 'dcx'
@@ -811,7 +811,7 @@ function updateOutput() {
   document.getElementById('out-nmea').value = result.nmea;
   document.getElementById('out-hex63').value = result.hex63;
   document.getElementById('out-hex64').value = result.hex64;
-  document.getElementById('out-hex-spaced').value = result.hexSpaced;
+  document.getElementById('out-hex-spaced').value = result.hexSpaced ?? (result.hex64.match(/.{2}/g)?.join(' ') || '');
   document.getElementById('out-bin250').value = result.binary250;
   document.getElementById('meta-crc').textContent = `0x${result.crcHex}`;
   document.getElementById('meta-nmea-cs').textContent = `*${result.nmeaChecksum}`;
