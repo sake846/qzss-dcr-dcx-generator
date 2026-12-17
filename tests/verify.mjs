@@ -18,6 +18,7 @@ for (const dc of dcCodes) {
   assert.equal(res.nmea.length, 76, `DCR Dc=${dc} NMEA length must be 76`);
   assert.equal(res.hex63.length, 63, `DCR Dc=${dc} hex63 length must be 63`);
   assert.equal(res.hex64.length, 64, `DCR Dc=${dc} hex64 length must be 64`);
+  assert.match(res.hexSpaced, /^[0-9A-F]{2}( [0-9A-F]{2}){31}$/, `DCR Dc=${dc} hexSpaced format`);
   assert.equal(res.binary250.length, 250, `DCR Dc=${dc} binary length must be 250`);
   assert.match(res.nmea, /^\$QZQSM,\d{2},[0-9A-F]{63}\*[0-9A-F]{2}$/);
   generated.push({ label: `DCR Dc=${dc}`, nmea: res.nmea });
@@ -40,6 +41,7 @@ for (const tc of dcxCases) {
   const res = encodeDcx(state, dcxTables);
   assert.equal(res.nmea.length, 76, `${tc.name} NMEA length must be 76`);
   assert.equal(res.hex63.length, 63, `${tc.name} hex63 length must be 63`);
+  assert.match(res.hexSpaced, /^[0-9A-F]{2}( [0-9A-F]{2}){31}$/, `${tc.name} hexSpaced format`);
   assert.equal(res.binary250.length, 250, `${tc.name} binary length must be 250`);
   assert.match(res.nmea, /^\$QZQSM,\d{2},[0-9A-F]{63}\*[0-9A-F]{2}$/);
   generated.push({ label: tc.name, nmea: res.nmea });

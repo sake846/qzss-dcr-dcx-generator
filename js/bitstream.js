@@ -127,10 +127,12 @@ export class L1sFrameBuilder {
       display: `0x${crcHex}`,
     });
 
-    let hex64 = '';
+    const hexBytes = [];
     for (let i = 0; i < 32; i++) {
-      hex64 += this.bytes[i].toString(16).toUpperCase().padStart(2, '0');
+      hexBytes.push(this.bytes[i].toString(16).toUpperCase().padStart(2, '0'));
     }
+    const hex64 = hexBytes.join('');
+    const hexSpaced = hexBytes.join(' ');
     const hex63 = hex64.slice(0, 63);
 
     let binary250 = '';
@@ -150,6 +152,7 @@ export class L1sFrameBuilder {
       bytes: new Uint8Array(this.bytes),
       hex63,
       hex64,
+      hexSpaced,
       binary250,
       crc,
       crcHex,
