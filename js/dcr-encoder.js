@@ -2,7 +2,7 @@
  * QZSS DCR (Message Type 43 / IS-QZSS-DCR) bit-level encoder.
  * Supports all 12 JMA disaster categories (Dc = 1..6, 8..12, 14).
  */
-import { L1sFrameBuilder } from './bitstream.js?v=20261217-2';
+import { L1sFrameBuilder } from './bitstream.js?v=20261217-4';
 
 function lookupLabel(pairs, code, fallback = '') {
   if (!pairs) return fallback || String(code);

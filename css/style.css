@@ -366,6 +366,45 @@ html, body {
   gap: 6px;
 }
 
+.field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.field-label-text {
+  font-size: 0.83rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.field label.tz-inline-toggle,
+.tz-inline-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  padding: 2px 9px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--primary);
+  background: var(--primary-soft);
+  border: 1px solid #bfdbfe;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tz-inline-toggle input[type="checkbox"] {
+  margin: 0;
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  accent-color: var(--primary);
+}
+
 .field-hint {
   font-size: 0.77rem;
   color: var(--text-muted);

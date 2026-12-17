@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none';">
   <meta name="description" content="準天頂衛星システム(QZSS / みちびき) L1S信号の災危通報(DCR / MT43)および拡張災危通報(DCX / MT44 / CAMF)の開発・検証用テストペイロード($QZQSM / HEX / 250bit)をブラウザ上で生成するオープンソースツールです。">
   <title>QZSS DCR / DCX ペイロード生成ツール (MT43 / MT44)</title>
-  <link rel="stylesheet" href="./css/style.css?v=20261217-3">
+  <link rel="stylesheet" href="./css/style.css?v=20261217-4">
 </head>
 <body>
   <header class="site-header">
@@ -43,15 +43,9 @@
         </button>
       </div>
 
-      <div class="control-subbar">
-        <div class="preset-bar">
-          <span class="preset-label">サンプルプリセット:</span>
-          <div id="preset-buttons" class="preset-buttons"></div>
-        </div>
-        <label class="tz-toggle" title="オン: 日本時間(JST / UTC+9)で時刻を入力し、ペイロード生成時に自動でUTCへ変換します">
-          <input type="checkbox" id="chk-use-jst" checked>
-          <span>時刻を JST (UTC+9) で入力</span>
-        </label>
+      <div class="preset-bar">
+        <span class="preset-label">サンプルプリセット:</span>
+        <div id="preset-buttons" class="preset-buttons"></div>
       </div>
     </section>
 
@@ -174,6 +168,6 @@
     </div>
   </footer>
 
-  <script type="module" src="./js/app.js?v=20261217-3"></script>
+  <script type="module" src="./js/app.js?v=20261217-4"></script>
 </body>
 </html>

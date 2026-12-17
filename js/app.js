@@ -1,13 +1,13 @@
-import { PREAMBLES, SATELLITE_IDS } from './bitstream.js?v=20261217-3';
-import { encodeDcr } from './dcr-encoder.js?v=20261217-3';
-import { encodeDcx } from './dcx-encoder.js?v=20261217-3';
+import { PREAMBLES, SATELLITE_IDS } from './bitstream.js?v=20261217-4';
+import { encodeDcr } from './dcr-encoder.js?v=20261217-4';
+import { encodeDcx } from './dcx-encoder.js?v=20261217-4';
 import {
   PRESETS,
   createDefaultDcrState,
   createDefaultDcxState,
   getCurrentTimeParts,
   getCurrentWeekMinute,
-} from './presets.js?v=20261217-3';
+} from './presets.js?v=20261217-4';
 
 const appState = {
   protocol: 'dcr', // 'dcr' | 'dcx'
@@ -19,6 +19,31 @@ const appState = {
 
 function tzLabel() {
   return appState.useJst ? 'JST' : 'UTC';
+}
+
+function toggleUseJst(nextJst) {
+  if (nextJst === appState.useJst) return;
+  shiftAllStateTimes(nextJst);
+  appState.useJst = nextJst;
+  renderForm();
+  updateOutput();
+}
+
+function makeJstCheckbox() {
+  const cb = el('input', { type: 'checkbox' });
+  cb.checked = appState.useJst;
+  cb.addEventListener('change', () => toggleUseJst(cb.checked));
+  return el('label', {
+    className: 'tz-inline-toggle',
+    title: 'オン: JST (UTC+9) で入力 / オフ: UTC で入力（すべての時刻入力で共通切替）',
+  }, [cb, el('span', { text: 'JST (UTC+9)' })]);
+}
+
+function makeTimeFieldLabel(text) {
+  return el('div', { className: 'field-label-row' }, [
+    el('span', { className: 'field-label-text', text }),
+    makeJstCheckbox(),
+  ]);
 }
 
 const OPTION_MAX_LEN = 42;
@@ -43,11 +68,16 @@ function el(tag, attrs = {}, children = []) {
   return node;
 }
 
-function makeField(labelText, inputEl, { full = false, hint = '' } = {}) {
-  const label = el('label', {}, [
-    el('span', { text: labelText }),
-    hint ? el('span', { className: 'field-hint', text: hint }) : null,
-  ]);
+function makeField(labelText, inputEl, { full = false, hint = '', labelExtra = null } = {}) {
+  const label = labelExtra
+    ? el('div', { className: 'field-label-row' }, [
+        el('span', { className: 'field-label-text', text: labelText }),
+        labelExtra,
+      ])
+    : el('label', {}, [
+        el('span', { text: labelText }),
+        hint ? el('span', { className: 'field-hint', text: hint }) : null,
+      ]);
   return el('div', { className: full ? 'field full' : 'field' }, [label, inputEl]);
 }
 
@@ -170,7 +200,7 @@ function makeNumberInput(value, { min, max, step = 1 }, onChange) {
 
 function makeDhmInputs(dhmObj, labelPrefix) {
   return el('div', { className: 'field full' }, [
-    el('label', { text: `${labelPrefix} (${tzLabel()} 日・時・分)` }),
+    makeTimeFieldLabel(`${labelPrefix} (${tzLabel()} 日・時・分)`),
     el('div', { className: 'form-grid-3' }, [
       makeField('日 (1-31)', makeNumberInput(dhmObj.day, { min: 0, max: 31 }, (v) => { dhmObj.day = v; })),
       makeField('時 (0-23)', makeNumberInput(dhmObj.hour, { min: 0, max: 31 }, (v) => { dhmObj.hour = v; })),
@@ -257,7 +287,7 @@ function renderDcrForm(root) {
         makeSelect(t.information_type, s.it, (v) => { s.it = Number(v); })
       ),
       el('div', { className: 'field full' }, [
-        el('label', { text: `発表時刻 (At / ${tzLabel()})` }),
+        makeTimeFieldLabel(`発表時刻 (At / ${tzLabel()})`),
         el('div', { className: 'form-grid-4' }, [
           makeField('月 (1-12)', makeNumberInput(s.reportTime.month, { min: 1, max: 12 }, (v) => { s.reportTime.month = v; })),
           makeField('日 (1-31)', makeNumberInput(s.reportTime.day, { min: 1, max: 31 }, (v) => { s.reportTime.day = v; })),
@@ -360,7 +390,7 @@ function renderDcrForm(root) {
         makeField('津波予報区 (Pl)', makeSearchableSelect(t.tsunami_forecast_region, entry.region, (v) => { entry.region = Number(v); }), { full: true }),
         makeField('予想津波高さ (Th)', makeSelect(t.tsunami_height, entry.height, (v) => { entry.height = Number(v); })),
         makeField('到達日区分', makeSelect([[0, '当日'], [1, '翌日']], entry.dayOffset, (v) => { entry.dayOffset = Number(v); })),
-        makeField(`到達予想 時 (${tzLabel()} 0-23 / 31=到達済等)`, makeNumberInput(entry.hour, { min: 0, max: 31 }, (v) => { entry.hour = v; })),
+        makeField(`到達予想 時 (${tzLabel()} 0-23 / 31=到達済等)`, makeNumberInput(entry.hour, { min: 0, max: 31 }, (v) => { entry.hour = v; }), { labelExtra: makeJstCheckbox() }),
         makeField('到達予想 分 (0-59 / 63=不明等)', makeNumberInput(entry.minute, { min: 0, max: 63 }, (v) => { entry.minute = v; })),
       ]),
     }));
@@ -376,7 +406,7 @@ function renderDcrForm(root) {
         makeField('Coastal Region (Pl)', makeSearchableSelect(t.coastal_region, entry.region, (v) => { entry.region = Number(v); }), { full: true }),
         makeField('Wave Height Code (Th / 0.1m単位, 508=Huge)', makeNumberInput(entry.height, { min: 0, max: 511 }, (v) => { entry.height = v; })),
         makeField('Day Offset', makeSelect([[0, 'Same day'], [1, 'Next day']], entry.dayOffset, (v) => { entry.dayOffset = Number(v); })),
-        makeField(`Hour (${tzLabel()})`, makeNumberInput(entry.hour, { min: 0, max: 31 }, (v) => { entry.hour = v; })),
+        makeField(`Hour (${tzLabel()})`, makeNumberInput(entry.hour, { min: 0, max: 31 }, (v) => { entry.hour = v; }), { labelExtra: makeJstCheckbox() }),
         makeField('Minute (UTC)', makeNumberInput(entry.minute, { min: 0, max: 63 }, (v) => { entry.minute = v; })),
       ]),
     }));
@@ -609,7 +639,7 @@ function renderDcxForm(root) {
   camfGrid.appendChild(makeField('深刻度 (A5)', makeSelect(t.a5, s.a5, (v) => { s.a5 = Number(v); })));
   camfGrid.appendChild(makeField('継続時間 (A8)', makeSelect(t.a8, s.a8, (v) => { s.a8 = Number(v); })));
   camfGrid.appendChild(makeField('発生週 (A6)', makeSelect(t.a6, s.a6, (v) => { s.a6 = Number(v); })));
-  camfGrid.appendChild(makeField(`発生時刻 週内経過分 (A7 / ${tzLabel()} 0=未使用, 1-10080)`, makeNumberInput(s.a7, { min: 0, max: 10080 }, (v) => { s.a7 = v; })));
+  camfGrid.appendChild(makeField(`発生時刻 週内経過分 (A7 / ${tzLabel()} 0=未使用, 1-10080)`, makeNumberInput(s.a7, { min: 0, max: 10080 }, (v) => { s.a7 = v; }), { labelExtra: makeJstCheckbox() }));
   camfGrid.appendChild(makeField('ライブラリ種別 (A9)', makeSelect(t.a9, s.a9, (v) => {
     s.a9 = Number(v);
     renderForm();
@@ -970,19 +1000,6 @@ async function init() {
   document.querySelectorAll('.tab-btn').forEach((btn) => {
     btn.addEventListener('click', () => setProtocol(btn.dataset.protocol));
   });
-  const jstCheckbox = document.getElementById('chk-use-jst');
-  if (jstCheckbox) {
-    appState.useJst = jstCheckbox.checked;
-    jstCheckbox.addEventListener('change', () => {
-      const nextJst = jstCheckbox.checked;
-      if (nextJst !== appState.useJst) {
-        shiftAllStateTimes(nextJst);
-        appState.useJst = nextJst;
-        renderForm();
-        updateOutput();
-      }
-    });
-  }
   initPresets();
   initCopyButtons();
 
