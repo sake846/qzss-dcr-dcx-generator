@@ -1,11 +1,11 @@
-import { PREAMBLES, SATELLITE_IDS } from './bitstream.js?v=20261217-6';
-import { encodeDcr } from './dcr-encoder.js?v=20261217-6';
-import { encodeDcx } from './dcx-encoder.js?v=20261217-6';
+import { PREAMBLES, SATELLITE_IDS } from './bitstream.js?v=20261217-7';
+import { encodeDcr } from './dcr-encoder.js?v=20261217-7';
+import { encodeDcx } from './dcx-encoder.js?v=20261217-7';
 import {
   PRESETS,
   createDefaultDcrState,
   createDefaultDcxState,
-} from './presets.js?v=20261217-6';
+} from './presets.js?v=20261217-7';
 
 const appState = {
   protocol: 'dcr', // 'dcr' | 'dcx'
@@ -457,16 +457,16 @@ function renderDcrForm(root) {
     const nwp = s.nwPacificTsunami;
     bodyGrid.appendChild(makeField('津波発生可能性 (Tp)', makeSelect(t.tsunamigenic_potential, nwp.potential, (v) => { nwp.potential = Number(v); }), { full: true }));
     bodyGrid.appendChild(renderRepeatableEntries({
-      title: 'Coastal Regions (最大5件)',
+      title: '対象沿岸地域 (最大5件)',
       entries: nwp.entries,
       max: 5,
       createNew: () => ({ dayOffset: 0, hour: 1, minute: 0, height: 20, region: 1 }),
       renderRow: (entry) => el('div', { className: 'form-grid' }, [
-        makeField('Coastal Region (Pl)', makeSearchableSelect(t.coastal_region, entry.region, (v) => { entry.region = Number(v); }), { full: true }),
-        makeField('Wave Height Code (Th / 0.1m単位, 508=Huge)', makeNumberInput(entry.height, { min: 0, max: 511 }, (v) => { entry.height = v; })),
-        makeField('Day Offset', makeSelect([[0, 'Same day'], [1, 'Next day']], entry.dayOffset, (v) => { entry.dayOffset = Number(v); })),
-        makeField(`Hour (${tzLabel()})`, makeNumberInput(entry.hour, { min: 0, max: 31 }, (v) => { entry.hour = v; }), { labelExtra: makeJstCheckbox() }),
-        makeField('Minute (UTC)', makeNumberInput(entry.minute, { min: 0, max: 63 }, (v) => { entry.minute = v; })),
+        makeField('沿岸地域 (Pl)', makeSearchableSelect(t.coastal_region, entry.region, (v) => { entry.region = Number(v); }), { full: true }),
+        makeField('津波高さコード (Th / 0.1m単位, 508=巨大, 509=高い, 511=不明)', makeNumberInput(entry.height, { min: 0, max: 511 }, (v) => { entry.height = v; })),
+        makeField('到達日区分', makeSelect([[0, '当日'], [1, '翌日']], entry.dayOffset, (v) => { entry.dayOffset = Number(v); })),
+        makeField(`到達予想 時 (${tzLabel()})`, makeNumberInput(entry.hour, { min: 0, max: 31 }, (v) => { entry.hour = v; }), { labelExtra: makeJstCheckbox() }),
+        makeField('到達予想 分 (0-59 / 63=不明等)', makeNumberInput(entry.minute, { min: 0, max: 63 }, (v) => { entry.minute = v; })),
       ]),
     }));
   } else if (s.dc === 8) {
@@ -620,10 +620,10 @@ function renderDcxForm(root) {
   const t = appState.tables.dcx;
 
   const dcxModes = [
-    ['j_alert', 'J-Alert (国民保護・緊急情報 / A2=111, A3=2or3)'],
+    ['j_alert', 'J-Alert (国民保護・緊急情報 / A2=111, A3=2または3)'],
     ['l_alert', 'L-Alert (災害情報共有・避難指示 / A2=111, A3=1)'],
     ['local_gov', '自治体情報 (MT情報 + 追加楕円 / A2=111, A3=4)'],
-    ['outside_japan', '国外向け (Outside Japan / 国際CAMF)'],
+    ['outside_japan', '国外向け (国際CAMFメッセージ)'],
     ['null_msg', 'Null メッセージ (空きフレーム / 試験用)'],
   ];
 
@@ -678,8 +678,8 @@ function renderDcxForm(root) {
     }
   } else if (s.mode === 'j_alert') {
     camfGrid.appendChild(makeField('配信機関ID (A3)', makeSelect([
-      [2, '消防庁 (FDMA)'],
-      [3, '関係省庁 (Related Ministries)'],
+      [2, '総務省消防庁 (FDMA)'],
+      [3, '関係省庁'],
     ], s.a3, (v) => { s.a3 = Number(v); })));
   }
 
@@ -1052,8 +1052,8 @@ async function init() {
 
   try {
     const [dcrRes, dcxRes] = await Promise.all([
-      fetch('./data/dcr-tables.json'),
-      fetch('./data/dcx-tables.json'),
+      fetch('./data/dcr-tables.json?v=20261217-7'),
+      fetch('./data/dcx-tables.json?v=20261217-7'),
     ]);
     appState.tables.dcr = await dcrRes.json();
     appState.tables.dcx = await dcxRes.json();

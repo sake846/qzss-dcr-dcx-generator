@@ -2,7 +2,7 @@
  * QZSS DCR (Message Type 43 / IS-QZSS-DCR) bit-level encoder.
  * Supports all 12 JMA disaster categories (Dc = 1..6, 8..12, 14).
  */
-import { L1sFrameBuilder } from './bitstream.js?v=20261217-6';
+import { L1sFrameBuilder } from './bitstream.js?v=20261217-7';
 
 function lookupLabel(pairs, code, fallback = '') {
   if (!pairs) return fallback || String(code);
@@ -283,18 +283,18 @@ export function encodeDcr(state, tables, options = {}) {
     // Northwest Pacific Tsunami
     const nwp = state.nwPacificTsunami || {};
     const tp = Number(nwp.potential ?? 1);
-    frame.write(53, 3, tp, { name: 'Tp', label: '津波発生可能性 (Potential)', group: 'payload', display: `${tp}: ${lookupLabel(tables.tsunamigenic_potential, tp)}` });
+    frame.write(53, 3, tp, { name: 'Tp', label: '津波発生可能性', group: 'payload', display: `${tp}: ${lookupLabel(tables.tsunamigenic_potential, tp)}` });
     const entries = (nwp.entries || []).slice(0, 5);
     entries.forEach((entry, idx) => {
       const off = 56 + idx * 28;
       const { dayOffset: day, hour, minute } = convertArrivalToUtc(entry, useJst);
       const th = Math.max(0, Math.min(511, Number(entry.height ?? 10)));
       const pl = Number(entry.region ?? 1);
-      frame.write(off, 1, day, { name: `Ta${idx + 1}_D`, label: `Arrival Day ${idx + 1}`, group: 'payload', display: day ? '+1 day' : 'Same day' });
-      frame.write(off + 1, 5, hour, { name: `Ta${idx + 1}_H`, label: `Arrival Hour ${idx + 1}`, group: 'payload', display: `${hour}h` });
-      frame.write(off + 6, 6, minute, { name: `Ta${idx + 1}_M`, label: `Arrival Min ${idx + 1}`, group: 'payload', display: `${minute}m` });
-      frame.write(off + 12, 9, th, { name: `Th${idx + 1}`, label: `Wave Height ${idx + 1}`, group: 'payload', display: th === 508 ? 'Huge' : th === 509 ? 'High' : th === 511 ? 'Unknown' : `${(th * 0.1).toFixed(1)} m` });
-      frame.write(off + 21, 7, pl, { name: `Pl${idx + 1}`, label: `Coastal Region ${idx + 1}`, group: 'geo', display: `${pl}: ${lookupLabel(tables.coastal_region, pl)}` });
+      frame.write(off, 1, day, { name: `Ta${idx + 1}_D`, label: `到達予想時刻${idx + 1}(翌日フラグ)`, group: 'payload', display: day ? '翌日' : '当日' });
+      frame.write(off + 1, 5, hour, { name: `Ta${idx + 1}_H`, label: `到達予想時刻${idx + 1}(時)`, group: 'payload', display: `${hour}時` });
+      frame.write(off + 6, 6, minute, { name: `Ta${idx + 1}_M`, label: `到達予想時刻${idx + 1}(分)`, group: 'payload', display: `${minute}分` });
+      frame.write(off + 12, 9, th, { name: `Th${idx + 1}`, label: `予想津波高さ ${idx + 1}`, group: 'payload', display: th === 508 ? '巨大' : th === 509 ? '高い' : th === 511 ? '不明' : `${(th * 0.1).toFixed(1)} m` });
+      frame.write(off + 21, 7, pl, { name: `Pl${idx + 1}`, label: `沿岸地域 ${idx + 1}`, group: 'geo', display: `${pl}: ${lookupLabel(tables.coastal_region, pl)}` });
     });
   } else if (dc === 8) {
     // Volcano

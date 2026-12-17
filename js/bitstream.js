@@ -3,9 +3,9 @@
  */
 
 export const PREAMBLES = [
-  { code: 0x53, label: 'Preamble A (0x53 / 01010011)' },
-  { code: 0x9a, label: 'Preamble B (0x9A / 10011010)' },
-  { code: 0xc6, label: 'Preamble C (0xC6 / 11000110)' },
+  { code: 0x53, label: 'プリアンブル A (0x53 / 01010011)' },
+  { code: 0x9a, label: 'プリアンブル B (0x9A / 10011010)' },
+  { code: 0xc6, label: 'プリアンブル C (0xC6 / 11000110)' },
 ];
 
 export const SATELLITE_IDS = [

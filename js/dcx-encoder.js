@@ -2,7 +2,7 @@
  * QZSS DCX (Message Type 44 / IS-QZSS-DCX / CAMF) bit-level encoder.
  * Supports J-Alert, L-Alert, Local Government (自治体情報), Outside Japan, and Null Message.
  */
-import { L1sFrameBuilder } from './bitstream.js?v=20261217-6';
+import { L1sFrameBuilder } from './bitstream.js?v=20261217-7';
 
 function lookupLabel(pairs, code, fallback = '') {
   if (!pairs) return fallback || String(code);
