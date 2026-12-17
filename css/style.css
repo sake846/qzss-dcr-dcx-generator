@@ -386,13 +386,12 @@ html, body {
   align-items: center;
   justify-content: flex-start;
   gap: 5px;
-  padding: 2px 9px;
-  font-size: 0.76rem;
-  font-weight: 600;
-  color: var(--primary);
-  background: var(--primary-soft);
-  border: 1px solid #bfdbfe;
-  border-radius: 999px;
+  padding: 0;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  background: transparent;
+  border: none;
   cursor: pointer;
   white-space: nowrap;
 }
