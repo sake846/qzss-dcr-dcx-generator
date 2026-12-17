@@ -1,13 +1,11 @@
-import { PREAMBLES, SATELLITE_IDS } from './bitstream.js?v=20261217-4';
-import { encodeDcr } from './dcr-encoder.js?v=20261217-4';
-import { encodeDcx } from './dcx-encoder.js?v=20261217-4';
+import { PREAMBLES, SATELLITE_IDS } from './bitstream.js?v=20261217-6';
+import { encodeDcr } from './dcr-encoder.js?v=20261217-6';
+import { encodeDcx } from './dcx-encoder.js?v=20261217-6';
 import {
   PRESETS,
   createDefaultDcrState,
   createDefaultDcxState,
-  getCurrentTimeParts,
-  getCurrentWeekMinute,
-} from './presets.js?v=20261217-4';
+} from './presets.js?v=20261217-6';
 
 const appState = {
   protocol: 'dcr', // 'dcr' | 'dcx'
@@ -198,6 +196,80 @@ function makeNumberInput(value, { min, max, step = 1 }, onChange) {
   return input;
 }
 
+function makeCamfOnsetInputs(stateObj) {
+  const isUnused = !stateObj.a7 || stateObj.a7 <= 0 || stateObj.a7 > 10080;
+  const zeroBased = isUnused ? 0 : stateObj.a7 - 1;
+  let curDay = isUnused ? -1 : Math.floor(zeroBased / 1440);
+  let curHour = isUnused ? 0 : Math.floor((zeroBased % 1440) / 60);
+  let curMinute = isUnused ? 0 : zeroBased % 60;
+
+  const dayOptions = [
+    [-1, '未使用 (A7=0)'],
+    [0, '月曜日'],
+    [1, '火曜日'],
+    [2, '水曜日'],
+    [3, '木曜日'],
+    [4, '金曜日'],
+    [5, '土曜日'],
+    [6, '日曜日'],
+  ];
+
+  const daySel = el('select');
+  for (const [val, label] of dayOptions) {
+    const opt = el('option', { value: String(val), text: label });
+    if (val === curDay) opt.selected = true;
+    daySel.appendChild(opt);
+  }
+
+  const hourInput = el('input', { type: 'number', value: String(curHour), min: '0', max: '23', step: '1' });
+  const minInput = el('input', { type: 'number', value: String(curMinute), min: '0', max: '59', step: '1' });
+  hourInput.disabled = isUnused;
+  minInput.disabled = isUnused;
+
+  const syncA7 = () => {
+    if (curDay < 0) {
+      stateObj.a7 = 0;
+      hourInput.disabled = true;
+      minInput.disabled = true;
+    } else {
+      hourInput.disabled = false;
+      minInput.disabled = false;
+      const h = Math.max(0, Math.min(23, Math.trunc(curHour) || 0));
+      const m = Math.max(0, Math.min(59, Math.trunc(curMinute) || 0));
+      stateObj.a7 = curDay * 1440 + h * 60 + m + 1;
+    }
+    updateOutput();
+  };
+
+  daySel.addEventListener('change', (e) => {
+    curDay = Number(e.target.value);
+    syncA7();
+  });
+  hourInput.addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    if (!Number.isNaN(v)) {
+      curHour = v;
+      syncA7();
+    }
+  });
+  minInput.addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    if (!Number.isNaN(v)) {
+      curMinute = v;
+      syncA7();
+    }
+  });
+
+  return el('div', { className: 'field full' }, [
+    makeTimeFieldLabel(`発生時刻 (A7 / ${tzLabel()} 曜日・時・分)`),
+    el('div', { className: 'form-grid-3' }, [
+      makeField('曜日', daySel),
+      makeField('時 (0-23)', hourInput),
+      makeField('分 (0-59)', minInput),
+    ]),
+  ]);
+}
+
 function makeDhmInputs(dhmObj, labelPrefix) {
   return el('div', { className: 'field full' }, [
     makeTimeFieldLabel(`${labelPrefix} (${tzLabel()} 日・時・分)`),
@@ -245,22 +317,9 @@ function renderDcrForm(root) {
   const t = appState.tables.dcr;
 
   // Card 1: L1S & DCR Common Header
-  const nowBtn = el('button', {
-    type: 'button',
-    className: 'btn-small',
-    text: `現在${tzLabel()}時刻をセット`,
-    onClick: () => {
-      const now = getCurrentTimeParts(appState.useJst);
-      s.reportTime = { ...now };
-      renderForm();
-      updateOutput();
-    },
-  });
-
   const headerCard = el('div', { className: 'card' }, [
     el('div', { className: 'card-header-row' }, [
       el('h2', { text: '1. DCR (MT=43) 共通ヘッダ' }),
-      nowBtn,
     ]),
     el('div', { className: 'form-grid' }, [
       makeField(
@@ -603,17 +662,6 @@ function renderDcxForm(root) {
   }
 
   // Card 2: CAMF A1..A11
-  const nowWeekBtn = el('button', {
-    type: 'button',
-    className: 'btn-small',
-    text: `現在の週内経過分 (${tzLabel()}) をセット`,
-    onClick: () => {
-      s.a7 = getCurrentWeekMinute(appState.useJst);
-      renderForm();
-      updateOutput();
-    },
-  });
-
   const camfGrid = el('div', { className: 'form-grid' });
   camfGrid.appendChild(makeField('メッセージ種別 (A1)', makeSelect(t.a1, s.a1, (v) => { s.a1 = Number(v); })));
 
@@ -639,7 +687,7 @@ function renderDcxForm(root) {
   camfGrid.appendChild(makeField('深刻度 (A5)', makeSelect(t.a5, s.a5, (v) => { s.a5 = Number(v); })));
   camfGrid.appendChild(makeField('継続時間 (A8)', makeSelect(t.a8, s.a8, (v) => { s.a8 = Number(v); })));
   camfGrid.appendChild(makeField('発生週 (A6)', makeSelect(t.a6, s.a6, (v) => { s.a6 = Number(v); })));
-  camfGrid.appendChild(makeField(`発生時刻 週内経過分 (A7 / ${tzLabel()} 0=未使用, 1-10080)`, makeNumberInput(s.a7, { min: 0, max: 10080 }, (v) => { s.a7 = v; }), { labelExtra: makeJstCheckbox() }));
+  camfGrid.appendChild(makeCamfOnsetInputs(s));
   camfGrid.appendChild(makeField('ライブラリ種別 (A9)', makeSelect(t.a9, s.a9, (v) => {
     s.a9 = Number(v);
     renderForm();
@@ -656,7 +704,6 @@ function renderDcxForm(root) {
   root.appendChild(el('div', { className: 'card' }, [
     el('div', { className: 'card-header-row' }, [
       el('h2', { text: '2. CAMF 基本情報 (A1〜A11)' }),
-      nowWeekBtn,
     ]),
     camfGrid,
   ]));
